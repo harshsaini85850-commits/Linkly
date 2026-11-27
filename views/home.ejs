@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Linkly - URL Shortener</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f3f4f6;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      margin: 0;
+      padding: 20px 0;
+      box-sizing: border-box;
+    }
+    .container {
+      background: white;
+      padding: 40px;
+      border-radius: 15px;
+      width: 90%;
+      max-width: 500px;
+      box-shadow: 0 5px 25px rgba(0,0,0,0.08);
+    }
+    h1 { color: #2563eb; text-align: center; margin-top: 0; }
+    p { text-align: center; color: #666; }
+    input {
+      width: 100%;
+      padding: 13px;
+      margin: 8px 0;
+      box-sizing: border-box;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      font-size: 15px;
+    }
+    button {
+      padding: 13px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: white;
+      cursor: pointer;
+      font-size: 15px;
+    }
+    .shorten-btn { width: 100%; margin-top: 8px; }
+    .hint { font-size: 12px; color: #888; text-align: left; margin: 0 0 4px; }
+    .result {
+      display: none;
+      margin-top: 25px;
+      padding: 15px;
+      background: #eff6ff;
+      border-radius: 8px;
+    }
+    .result h3 { margin-top: 0; }
+    .result a { word-break: break-all; color: #2563eb; }
+    .copy-btn { margin-top: 12px; width: 100%; }
+    .message { margin-top: 15px; color: #dc2626; }
+
+    .stats { display: flex; gap: 10px; margin-top: 18px; }
+    .stat {
+      flex: 1; background: white; border-radius: 8px;
+      padding: 12px 6px; text-align: center;
+    }
+    .stat .num { font-size: 22px; font-weight: bold; color: #2563eb; }
+    .stat .num.small { font-size: 13px; }
+    .stat .label { font-size: 12px; color: #666; margin-top: 3px; }
+
+    .analytics-link a { color: #2563eb; text-decoration: none; }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+
+    <h1>Linkly</h1>
+    <p>Shorten your long URLs in seconds.</p>
+
+    <form id="url-form">
+      <input type="url" id="originalUrl" placeholder="Paste your long URL here..." required />
+      <input type="text" id="customSlug" placeholder="Custom slug (optional), e.g. my-offer" maxlength="30" />
+      <p class="hint">Letters, numbers, - and _ only. Leave empty for a random one.</p>
+      <button type="submit" class="shorten-btn">Shorten URL</button>
+    </form>
+
+    <div class="result" id="result">
+      <h3>Your Short URL</h3>
+      <a id="shortUrl" href="#" target="_blank"></a>
+      <button type="button" class="copy-btn" id="copyBtn">Copy Link</button>
+
+      <div class="stats">
+        <div class="stat"><div class="num" id="totalClicks">0</div><div class="label">Total Clicks</div></div>
+        <div class="stat"><div class="num" id="todayClicks">0</div><div class="label">Today</div></div>
+        <div class="stat"><div class="num small" id="lastVisit">No visits yet</div><div class="label">Last Visit</div></div>
+      </div>
+    </div>
+
+    <div class="message" id="message"></div>
+
+    <p class="analytics-link"><a href="/analytics">View all links &amp; analytics →</a></p>
+  </div>
+
+  <script>
+    const form = document.getElementById("url-form");
+    const result = document.getElementById("result");
+    const shortUrlElement = document.getElementById("shortUrl");
+    const message = document.getElementById("message");
+    const copyBtn = document.getElementById("copyBtn");
+
+    let generatedUrl = "";
+    let currentCode = "";
+    let timer = null;
+
+    async function loadStats() {
+      if (!currentCode) return;
+      try {
+        const res = await fetch(`/url/analytics/${encodeURIComponent(currentCode)}`);
+        const data = await res.json();
+        if (!res.ok) return;
+
+        const visits = data.analytics || [];
+        const todayStr = new Date().toDateString();
+        const today = visits.filter(v => new Date(v.timestamp).toDateString() === todayStr).length;
+
+        document.getElementById("totalClicks").textContent = data.totalClicks || 0;
+        document.getElementById("todayClicks").textContent = today;
+        document.getElementById("lastVisit").textContent = visits.length
+          ? new Date(visits[visits.length - 1].timestamp).toLocaleString()
+          : "No visits yet";
+      } catch (e) {
+        // ignore, will retry on next tick
+      }
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const originalUrl = document.getElementById("originalUrl").value;
+      const customSlug = document.getElementById("customSlug").value.trim();
+
+      message.textContent = "";
+      result.style.display = "none";
+
+      try {
+        const response = await fetch("/url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: originalUrl, customSlug }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || "Unable to shorten URL");
+        }
+
+        currentCode = data.id;
+        generatedUrl = `${window.location.origin}/${data.id}`;
+
+        shortUrlElement.href = generatedUrl;
+        shortUrlElement.textContent = generatedUrl;
+
+        result.style.display = "block";
+
+        loadStats();
+        clearInterval(timer);
+        timer = setInterval(loadStats, 5000);
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(generatedUrl);
+        copyBtn.textContent = "Copied!";
+        setTimeout(() => { copyBtn.textContent = "Copy Link"; }, 2000);
+      } catch (error) {
+        message.textContent = "Could not copy the link.";
+      }
+    });
+  </script>
+</body>
+</html>
