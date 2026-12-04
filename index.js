@@ -1,6 +1,9 @@
 require("dotenv").config();
 
 const express = require("express");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+const cookieParser = require("cookie-parser");
 const connectDB = require("./connect");
 const urlRoutes = require("./routes/url");
 const userRouter = require("./routes/user");
@@ -9,7 +12,17 @@ const { HandleRedirect } = require("./controllers/url");
 const app = express();
 const PORT = 3000;
 
-// needed to get the real visitor IP behind one proxy (Render, Nginx, etc.)
+// Security Middleware
+app.use(helmet());
+app.use(cookieParser());
+
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // limit each IP to 100 requests per window
+  message: "Too many requests, please try again later."
+});
+app.use(limiter);
+
 app.set("trust proxy", 1);
 
 // Middleware
@@ -21,7 +34,7 @@ app.set("view engine", "ejs");
 app.set("views", "./views");
 
 // Pages (must be above the redirect route)
-app.get("/", (req, res) => res.render("login"));
+app.get("/", (req, res) => res.render("home"));
 app.get("/login", (req, res) => res.render("login"));
 app.get("/signup", (req, res) => res.render("signup"));
 app.get("/home", (req, res) => res.render("home"));

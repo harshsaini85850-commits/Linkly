@@ -56,6 +56,11 @@ const urlSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    passcode: {
+      type: String,
+      default: null,
+    },
   },
   {
     timestamps: true,

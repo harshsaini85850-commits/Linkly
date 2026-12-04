@@ -1,108 +1,297 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Linkly - URL Shortener</title>
+  <title>Linkly - 3D Interactive URL Shortener</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca' }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Three.js for 3D Background & Elements -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- QR Code Generator -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 
   <style>
-    body {
-      font-family: Arial, sans-serif;
-      background: #f3f4f6;
-      min-height: 100vh;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      margin: 0;
-      padding: 20px 0;
-      box-sizing: border-box;
+    /* Custom 3D Tilt & Glassmorphism Styles */
+    .glass-card {
+      background: rgba(17, 24, 39, 0.7);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
     }
-    .container {
-      background: white;
-      padding: 40px;
-      border-radius: 15px;
-      width: 90%;
-      max-width: 500px;
-      box-shadow: 0 5px 25px rgba(0,0,0,0.08);
+    .glass-input {
+      background: rgba(31, 41, 55, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.15);
     }
-    h1 { color: #2563eb; text-align: center; margin-top: 0; }
-    p { text-align: center; color: #666; }
-    input {
-      width: 100%;
-      padding: 13px;
-      margin: 8px 0;
-      box-sizing: border-box;
-      border: 1px solid #ddd;
-      border-radius: 8px;
-      font-size: 15px;
+    .glass-input:focus {
+      border-color: #6366f1;
+      box-shadow: 0 0 20px rgba(99, 102, 241, 0.3);
     }
-    button {
-      padding: 13px;
-      border: none;
-      border-radius: 8px;
-      background: #2563eb;
-      color: white;
-      cursor: pointer;
-      font-size: 15px;
+    #bg-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: -1;
+      pointer-events: none;
     }
-    .shorten-btn { width: 100%; margin-top: 8px; }
-    .hint { font-size: 12px; color: #888; text-align: left; margin: 0 0 4px; }
-    .result {
-      display: none;
-      margin-top: 25px;
-      padding: 15px;
-      background: #eff6ff;
-      border-radius: 8px;
-    }
-    .result h3 { margin-top: 0; }
-    .result a { word-break: break-all; color: #2563eb; }
-    .copy-btn { margin-top: 12px; width: 100%; }
-    .message { margin-top: 15px; color: #dc2626; }
-
-    .stats { display: flex; gap: 10px; margin-top: 18px; }
-    .stat {
-      flex: 1; background: white; border-radius: 8px;
-      padding: 12px 6px; text-align: center;
-    }
-    .stat .num { font-size: 22px; font-weight: bold; color: #2563eb; }
-    .stat .num.small { font-size: 13px; }
-    .stat .label { font-size: 12px; color: #666; margin-top: 3px; }
-
-    .analytics-link a { color: #2563eb; text-decoration: none; }
   </style>
 </head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white relative overflow-x-hidden">
 
-<body>
-  <div class="container">
+  <!-- Three.js 3D Interactive Background Canvas -->
+  <canvas id="bg-canvas"></canvas>
 
-    <h1>Linkly</h1>
-    <p>Shorten your long URLs in seconds.</p>
-
-    <form id="url-form">
-      <input type="url" id="originalUrl" placeholder="Paste your long URL here..." required />
-      <input type="text" id="customSlug" placeholder="Custom slug (optional), e.g. my-offer" maxlength="30" />
-      <p class="hint">Letters, numbers, - and _ only. Leave empty for a random one.</p>
-      <button type="submit" class="shorten-btn">Shorten URL</button>
-    </form>
-
-    <div class="result" id="result">
-      <h3>Your Short URL</h3>
-      <a id="shortUrl" href="#" target="_blank"></a>
-      <button type="button" class="copy-btn" id="copyBtn">Copy Link</button>
-
-      <div class="stats">
-        <div class="stat"><div class="num" id="totalClicks">0</div><div class="label">Total Clicks</div></div>
-        <div class="stat"><div class="num" id="todayClicks">0</div><div class="label">Today</div></div>
-        <div class="stat"><div class="num small" id="lastVisit">No visits yet</div><div class="label">Last Visit</div></div>
+  <!-- Navbar -->
+  <header class="w-full max-w-7xl mx-auto px-6 py-6 flex items-center justify-between z-10">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/30 transform hover:rotate-12 transition duration-300">
+        <i data-lucide="link" class="w-5 h-5 text-white"></i>
       </div>
+      <span class="text-xl font-bold tracking-tight bg-gradient-to-r from-indigo-400 to-violet-300 bg-clip-text text-transparent">Linkly 3D</span>
+    </div>
+    <div class="flex items-center gap-4">
+      <a href="/analytics" class="px-4 py-2 text-sm font-medium text-slate-300 hover:text-white glass-card rounded-xl hover:border-indigo-500/50 transition flex items-center gap-2">
+        <i data-lucide="bar-chart-3" class="w-4 h-4 text-indigo-400"></i>
+        <span>Analytics Dashboard</span>
+      </a>
+      <a href="/login" class="px-4 py-2 text-sm font-medium text-red-400 hover:text-red-300 glass-card rounded-xl hover:border-red-500/50 transition flex items-center gap-2">
+        <i data-lucide="log-out" class="w-4 h-4"></i>
+        <span>Logout</span>
+      </a>
+    </div>
+  </header>
+
+  <!-- Main Hero & Shortener Section -->
+  <main class="w-full max-w-4xl mx-auto px-4 py-12 flex flex-col items-center z-10 flex-grow justify-center">
+    
+    <!-- Hero Title -->
+    <div class="text-center mb-10 space-y-3">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 mb-2">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Next-Gen 3D URL Shortener
+      </div>
+      <h1 class="text-4xl sm:text-6xl font-extrabold tracking-tight">
+        Shorten URLs with <span class="bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">Dimension</span>
+      </h1>
+      <p class="text-slate-400 text-base sm:text-lg max-w-xl mx-auto">
+        Transform bulky links into sleek, memorable shortcuts with real-time tracking, custom slugs, and 3D QR codes.
+      </p>
     </div>
 
-    <div class="message" id="message"></div>
+    <!-- 3D Glassmorphism Shortener Card -->
+    <div class="w-full glass-card rounded-3xl p-6 sm:p-10 shadow-2xl shadow-indigo-950/50 border border-slate-800 relative group">
+      <div class="absolute -inset-0.5 bg-gradient-to-r from-indigo-500 to-violet-600 rounded-3xl blur opacity-20 group-hover:opacity-40 transition duration-500 -z-10"></div>
 
-    <p class="analytics-link"><a href="/analytics">View all links &amp; analytics →</a></p>
-  </div>
+      <form id="url-form" class="space-y-6">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Destination URL</label>
+          <div class="relative">
+            <i data-lucide="globe" class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400"></i>
+            <input type="url" id="originalUrl" class="glass-input w-full pl-12 pr-4 py-4 rounded-2xl text-slate-100 placeholder-slate-500 text-base focus:outline-none transition" placeholder="https://example.com/very-long-url-path..." required />
+          </div>
+        </div>
 
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Custom Alias <span class="text-slate-500 font-normal">(Optional)</span></label>
+          <div class="relative">
+            <i data-lucide="tag" class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400"></i>
+            <input type="text" id="customSlug" class="glass-input w-full pl-12 pr-4 py-3.5 rounded-2xl text-slate-100 placeholder-slate-500 text-sm focus:outline-none transition" placeholder="e.g. my-awesome-link" maxlength="30" />
+          </div>
+          <p class="text-xs text-slate-500 mt-1.5 ml-1 flex items-center gap-1">
+            <i data-lucide="info" class="w-3.5 h-3.5"></i> Letters, numbers, hyphens, and underscores only. Leave blank for an auto-generated short code.
+          </p>
+        </div>
+
+        <button type="submit" class="w-full py-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 text-white font-semibold text-base shadow-lg shadow-indigo-600/30 hover:shadow-indigo-600/50 hover:scale-[1.01] active:scale-[0.99] transition duration-200 flex items-center justify-center gap-2">
+          <i data-lucide="zap" class="w-5 h-5"></i>
+          <span>Generate 3D Short Link</span>
+        </button>
+      </form>
+
+      <!-- Result Section -->
+      <div class="result mt-8 pt-6 border-t border-slate-800/80 hidden animate-fade-in" id="result">
+        <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+          <div class="w-full space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-indigo-400 flex items-center gap-1.5">
+                <i data-lucide="check-circle-2" class="w-4 h-4"></i> Successfully Shortened
+              </span>
+              <span class="text-xs text-slate-400" id="createdAtText">Just now</span>
+            </div>
+            
+            <div class="glass-input p-4 rounded-2xl flex items-center justify-between gap-3">
+              <a id="shortUrl" href="#" target="_blank" class="text-indigo-300 font-medium hover:underline text-sm sm:text-base truncate"></a>
+              <button type="button" id="copyBtn" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5 shrink-0 shadow-md">
+                <i data-lucide="copy" class="w-4 h-4"></i>
+                <span>Copy</span>
+              </button>
+            </div>
+
+            <!-- Mini Live Stats Grid -->
+            <div class="grid grid-cols-3 gap-3 pt-2">
+              <div class="glass-input p-3 rounded-xl text-center">
+                <div class="text-lg font-bold text-indigo-400" id="totalClicks">0</div>
+                <div class="text-[11px] text-slate-400 uppercase tracking-wider mt-0.5">Clicks</div>
+              </div>
+              <div class="glass-input p-3 rounded-xl text-center">
+                <div class="text-lg font-bold text-violet-400" id="todayClicks">0</div>
+                <div class="text-[11px] text-slate-400 uppercase tracking-wider mt-0.5">Today</div>
+              </div>
+              <div class="glass-input p-3 rounded-xl text-center flex flex-col justify-center">
+                <div class="text-xs font-semibold text-slate-300 truncate" id="lastVisit">Never</div>
+                <div class="text-[11px] text-slate-400 uppercase tracking-wider mt-0.5">Last Visit</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3D QR Code Card Container -->
+          <div class="flex flex-col items-center justify-center p-4 bg-slate-900/80 border border-slate-800 rounded-2xl shrink-0 group/qr hover:border-indigo-500/50 transition duration-300">
+            <div id="qrcode" class="p-2 bg-white rounded-xl shadow-lg transform group-hover/qr:scale-105 transition duration-300"></div>
+            <span class="text-[11px] font-medium text-slate-400 mt-2.5 flex items-center gap-1">
+              <i data-lucide="qr-code" class="w-3.5 h-3.5 text-indigo-400"></i> Scan to Visit
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Error / Status Message -->
+      <div class="message mt-4 text-center text-red-400 text-sm font-medium hidden" id="message"></div>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="w-full text-center py-6 text-xs text-slate-500 z-10 border-t border-slate-900">
+    <p>Linkly 3D URL Shortener &bull; Built with Express, Tailwind CSS, &amp; Three.js</p>
+  </footer>
+
+  <!-- Scripts: Lucide Icons, Three.js 3D Background & App Logic -->
   <script>
+    // Initialize Lucide Icons
+    lucide.createIcons();
+
+    // Three.js Interactive Particle Background
+    const canvas = document.getElementById('bg-canvas');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+
+    // Mobile Optimization: Check if device is mobile
+    const isMobile = window.innerWidth < 768;
+    const pixelRatio = Math.min(window.devicePixelRatio, isMobile ? 1 : 2);
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    // Create 3D Floating Particles - Reduced count for mobile
+    const particlesGeometry = new THREE.BufferGeometry();
+    const particlesCount = isMobile ? 400 : 1200;
+    const posArray = new Float32Array(particlesCount * 3);
+
+    for (let i = 0; i < particlesCount * 3; i++) {
+      posArray[i] = (Math.random() - 0.5) * 15;
+    }
+
+    particlesGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+
+    const particlesMaterial = new THREE.PointsMaterial({
+      size: isMobile ? 0.04 : 0.025,
+      color: 0x818cf8,
+      transparent: true,
+      opacity: 0.8,
+      blending: THREE.AdditiveBlending
+    });
+
+    const particlesMesh = new THREE.Points(particlesGeometry, particlesMaterial);
+    scene.add(particlesMesh);
+
+    // Add Floating 3D Torus Knot (Geometric Element) - Simplified for mobile
+    const torusGeometry = isMobile 
+      ? new THREE.TorusKnotGeometry(1.0, 0.3, 64, 16) 
+      : new THREE.TorusKnotGeometry(1.2, 0.35, 128, 32);
+    const torusMaterial = new THREE.MeshStandardMaterial({
+      color: 0x4f46e5,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.15
+    });
+    const torusKnot = new THREE.Mesh(torusGeometry, torusMaterial);
+    torusKnot.position.set(isMobile ? 0 : 3, isMobile ? -2 : -1, -3);
+    scene.add(torusKnot);
+
+    // Add Ambient & Point Light
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1);
+    scene.add(ambientLight);
+
+    const pointLight = new THREE.PointLight(0x6366f1, 2, 50);
+    pointLight.position.set(2, 3, 4);
+    scene.add(pointLight);
+
+    camera.position.z = 5;
+
+    // Mouse movement / Touch interactive tilt
+    let mouseX = 0;
+    let mouseY = 0;
+    let targetX = 0;
+    let targetY = 0;
+
+    const handleMove = (x, y) => {
+      mouseX = (x / window.innerWidth) - 0.5;
+      mouseY = (y / window.innerHeight) - 0.5;
+    };
+
+    window.addEventListener('mousemove', (e) => handleMove(e.clientX, e.clientY));
+    window.addEventListener('touchmove', (e) => {
+      if (e.touches.length > 0) {
+        handleMove(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+
+    // Window Resize Handler
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Animation Loop
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const elapsedTime = clock.getElapsedTime();
+
+      targetX = mouseX * 0.5;
+      targetY = mouseY * 0.5;
+
+      particlesMesh.rotation.y = elapsedTime * 0.05 + (targetX - particlesMesh.rotation.y) * 0.05;
+      particlesMesh.rotation.x = elapsedTime * 0.03 + (targetY - particlesMesh.rotation.x) * 0.05;
+
+      torusKnot.rotation.x = elapsedTime * 0.2;
+      torusKnot.rotation.y = elapsedTime * 0.3;
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // App Logic (Form submission, stats polling, QR code, Copy)
     const form = document.getElementById("url-form");
     const result = document.getElementById("result");
     const shortUrlElement = document.getElementById("shortUrl");
@@ -112,6 +301,7 @@
     let generatedUrl = "";
     let currentCode = "";
     let timer = null;
+    let qrCodeInstance = null;
 
     async function loadStats() {
       if (!currentCode) return;
@@ -127,10 +317,10 @@
         document.getElementById("totalClicks").textContent = data.totalClicks || 0;
         document.getElementById("todayClicks").textContent = today;
         document.getElementById("lastVisit").textContent = visits.length
-          ? new Date(visits[visits.length - 1].timestamp).toLocaleString()
-          : "No visits yet";
+          ? new Date(visits[visits.length - 1].timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : "Never";
       } catch (e) {
-        // ignore, will retry on next tick
+        // Retry on next interval
       }
     }
 
@@ -140,8 +330,8 @@
       const originalUrl = document.getElementById("originalUrl").value;
       const customSlug = document.getElementById("customSlug").value.trim();
 
-      message.textContent = "";
-      result.style.display = "none";
+      message.classList.add("hidden");
+      result.classList.add("hidden");
 
       try {
         const response = await fetch("/url", {
@@ -162,23 +352,42 @@
         shortUrlElement.href = generatedUrl;
         shortUrlElement.textContent = generatedUrl;
 
-        result.style.display = "block";
+        // Generate QR Code
+        const qrContainer = document.getElementById("qrcode");
+        qrContainer.innerHTML = "";
+        new QRCode(qrContainer, {
+          text: generatedUrl,
+          width: 110,
+          height: 110,
+          colorDark: "#0f172a",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.H
+        });
+
+        result.classList.remove("hidden");
 
         loadStats();
         clearInterval(timer);
         timer = setInterval(loadStats, 5000);
       } catch (error) {
         message.textContent = error.message;
+        message.classList.remove("hidden");
       }
     });
 
     copyBtn.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(generatedUrl);
-        copyBtn.textContent = "Copied!";
-        setTimeout(() => { copyBtn.textContent = "Copy Link"; }, 2000);
+        const originalText = copyBtn.innerHTML;
+        copyBtn.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i><span>Copied!</span>`;
+        lucide.createIcons();
+        setTimeout(() => {
+          copyBtn.innerHTML = originalText;
+          lucide.createIcons();
+        }, 2000);
       } catch (error) {
         message.textContent = "Could not copy the link.";
+        message.classList.remove("hidden");
       }
     });
   </script>
